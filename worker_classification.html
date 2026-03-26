@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Worker Classification Assessment</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --purple-light: #EEEDFE;
+    --purple-mid:   #AFA9EC;
+    --purple:       #534AB7;
+    --purple-dark:  #3C3489;
+    --purple-text:  #26215C;
+    --teal-light:   #E1F5EE;
+    --teal:         #0F6E56;
+    --amber-light:  #FAEEDA;
+    --amber-text:   #412402;
+    --gray-bg:      #F7F7F6;
+    --gray-card:    #FFFFFF;
+    --gray-border:  rgba(0,0,0,0.12);
+    --gray-border2: rgba(0,0,0,0.22);
+    --text-primary: #1A1A1A;
+    --text-secondary: #5C5C5C;
+    --text-hint:    #8A8A8A;
+    --radius-md:    10px;
+    --radius-lg:    14px;
+    --safe-bottom:  env(safe-area-inset-bottom, 0px);
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--gray-bg);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  /* ── Top bar ── */
+  .topbar {
+    background: var(--gray-card);
+    border-bottom: 0.5px solid var(--gray-border);
+    padding: 14px 16px 10px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .topbar-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 10px;
+  }
+  .progress-track {
+    height: 5px;
+    background: var(--gray-border);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 6px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--purple);
+    border-radius: 3px;
+    transition: width 0.35s cubic-bezier(.4,0,.2,1);
+  }
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-hint);
+  }
+
+  /* ── Scrollable content ── */
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 16px 16px 0;
+  }
+
+  /* ── Question card ── */
+  .q-card {
+    background: var(--gray-card);
+    border: 0.5px solid var(--gray-border);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .q-category {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--purple);
+    margin-bottom: 8px;
+  }
+  .q-text {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.55;
+    color: var(--text-primary);
+    margin-bottom: 14px;
+  }
+
+  /* ── Radio options ── */
+  .options { display: flex; flex-direction: column; gap: 10px; }
+
+  .radio-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 14px;
+    border: 1.5px solid var(--gray-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    background: var(--gray-bg);
+    transition: border-color 0.15s, background 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    position: relative;
+  }
+  .radio-label:active {
+    background: var(--purple-light);
+    border-color: var(--purple-mid);
+    transform: scale(0.99);
+  }
+  .radio-label.selected {
+    border-color: var(--purple);
+    background: var(--purple-light);
+    border-width: 2px;
+  }
+
+  .radio-outer {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    border-radius: 50%;
+    border: 1.5px solid var(--gray-border2);
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    transition: border-color 0.15s, border-width 0.1s;
+    flex-shrink: 0;
+  }
+  .radio-label.selected .radio-outer {
+    border-color: var(--purple);
+    border-width: 2px;
+  }
+  .radio-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--purple);
+    opacity: 0;
+    transform: scale(0);
+    transition: opacity 0.15s, transform 0.2s cubic-bezier(.34,1.56,.64,1);
+  }
+  .radio-label.selected .radio-dot { opacity: 1; transform: scale(1); }
+
+  .radio-text {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text-primary);
+    padding-top: 1px;
+  }
+  .radio-label.selected .radio-text {
+    color: var(--purple-text);
+    font-weight: 500;
+  }
+
+  /* ── Disclaimer ── */
+  .disclaimer {
+    font-size: 11.5px;
+    color: var(--text-hint);
+    text-align: center;
+    line-height: 1.6;
+    padding: 12px 4px 16px;
+  }
+
+  /* ── Bottom nav ── */
+  .nav-bar {
+    background: var(--gray-card);
+    border-top: 0.5px solid var(--gray-border);
+    padding: 12px 16px;
+    padding-bottom: calc(12px + var(--safe-bottom));
+    display: flex;
+    gap: 10px;
+    position: sticky;
+    bottom: 0;
+  }
+  .btn-back {
+    background: transparent;
+    border: 1px solid var(--gray-border2);
+    border-radius: var(--radius-md);
+    padding: 13px 20px;
+    font-size: 15px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    min-width: 80px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn-back:active { background: var(--gray-bg); }
+  .btn-back:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-next {
+    flex: 1;
+    background: var(--purple);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 600;
+    color: white;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s;
+  }
+  .btn-next:active { background: var(--purple-dark); }
+  .btn-next:disabled {
+    background: #D0CFDA;
+    color: #9896A8;
+    cursor: not-allowed;
+  }
+
+  /* ── Results ── */
+  #result-view { padding: 0 16px; }
+
+  .result-hero {
+    background: var(--gray-card);
+    border: 0.5px solid var(--gray-border);
+    border-radius: var(--radius-lg);
+    padding: 20px 16px 16px;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .result-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .badge-1099 { background: var(--teal-light); color: var(--teal); }
+  .badge-w2   { background: var(--purple-light); color: var(--purple-text); }
+  .badge-mix  { background: var(--amber-light); color: var(--amber-text); }
+
+  .result-title {
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+    line-height: 1.35;
+  }
+  .result-desc {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+
+  .score-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .score-box {
+    background: var(--gray-card);
+    border: 0.5px solid var(--gray-border);
+    border-radius: var(--radius-lg);
+    padding: 14px 12px;
+    text-align: center;
+  }
+  .score-num { font-size: 28px; font-weight: 700; }
+  .s1099 { color: #0F6E56; }
+  .sw2   { color: var(--purple); }
+  .score-lbl { font-size: 12px; color: var(--text-hint); margin-top: 2px; }
+
+  .traits-card {
+    background: var(--gray-card);
+    border: 0.5px solid var(--gray-border);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .traits-section-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-hint);
+    padding-bottom: 8px;
+    border-bottom: 0.5px solid var(--gray-border);
+    margin-bottom: 8px;
+  }
+  .traits-section-label + .traits-section-label { margin-top: 12px; }
+  .trait-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 5px 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .dot {
+    width: 7px; height: 7px; min-width: 7px;
+    border-radius: 50%; margin-top: 5px;
+  }
+  .d1099 { background: #1D9E75; }
+  .dw2   { background: var(--purple); }
+
+  .irs-alert {
+    background: #FFF9F0;
+    border: 1px solid #FACF7A;
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    font-size: 13px;
+    color: #5C4008;
+    line-height: 1.65;
+    margin-bottom: 12px;
+  }
+  .irs-alert strong { font-weight: 600; }
+
+  .restart-btn {
+    display: block;
+    width: 100%;
+    background: transparent;
+    border: 1px solid var(--gray-border2);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    font-size: 15px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    text-align: center;
+    margin-bottom: 24px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .restart-btn:active { background: var(--gray-bg); }
+</style>
+</head>
+<body>
+
+<!-- ── TOP BAR ── -->
+<div class="topbar" id="topbar">
+  <div class="topbar-title">Worker Classification Assessment</div>
+  <div class="progress-track"><div class="progress-fill" id="prog"></div></div>
+  <div class="progress-meta">
+    <span id="prog-label">Question 1 of 10</span>
+    <span id="prog-pct">10%</span>
+  </div>
+</div>
+
+<!-- ── QUIZ VIEW ── -->
+<div class="content" id="quiz-view">
+  <div class="q-card">
+    <div class="q-category" id="q-cat"></div>
+    <div class="q-text" id="q-text"></div>
+    <div class="options" id="options"></div>
+  </div>
+  <div class="disclaimer">
+    For informational purposes only. Not legal or tax advice.<br>
+    Based on IRS Publication 15-A worker classification criteria.
+  </div>
+</div>
+
+<!-- ── RESULT VIEW ── -->
+<div class="content" id="result-view" style="display:none">
+  <div class="result-hero">
+    <div class="result-badge" id="r-badge"></div>
+    <div class="result-title" id="r-title"></div>
+    <div class="result-desc" id="r-desc"></div>
+  </div>
+  <div class="score-grid">
+    <div class="score-box">
+      <div class="score-num s1099" id="r-1099">0</div>
+      <div class="score-lbl">1099 indicators</div>
+    </div>
+    <div class="score-box">
+      <div class="score-num sw2" id="r-w2">0</div>
+      <div class="score-lbl">W-2 indicators</div>
+    </div>
+  </div>
+  <div class="traits-card" id="r-traits"></div>
+  <div class="irs-alert">
+    <strong>IRS Notice:</strong> Misclassifying a worker may result in back taxes, penalties, and interest. If classification is unclear, either party may file <strong>Form SS-8</strong> to request an IRS determination. See <strong>IRS Publication 15-A</strong> for full criteria.
+  </div>
+  <button class="restart-btn" onclick="restart()">&#8635; Start over</button>
+</div>
+
+<!-- ── BOTTOM NAV ── -->
+<div class="nav-bar" id="nav-bar">
+  <button class="btn-back" id="back-btn" onclick="goBack()" disabled>Back</button>
+  <button class="btn-next" id="next-btn" onclick="goNext()" disabled>Next</button>
+</div>
+
+<script>
+const Qs = [
+  {
+    cat: "Behavioral control — instructions",
+    text: "Does the company control or have the right to control how you perform your work day-to-day?",
+    opts: [
+      { label: "No — I decide how, when, and where I complete my work with minimal direction", score: "1099" },
+      { label: "Yes — the company sets procedures, hours, and methods I must follow", score: "w2" }
+    ]
+  },
+  {
+    cat: "Behavioral control — training",
+    text: "Does the company require you to attend training or use specific methods they have established?",
+    opts: [
+      { label: "No — I use my own methods and techniques developed independently", score: "1099" },
+      { label: "Yes — I receive company-provided training to follow their preferred processes", score: "w2" }
+    ]
+  },
+  {
+    cat: "Financial control — investment",
+    text: "Who provides the tools, equipment, and resources needed to do your work?",
+    opts: [
+      { label: "I invest in and provide my own tools, equipment, and workspace", score: "1099" },
+      { label: "The company provides the tools, equipment, and workspace I use", score: "w2" }
+    ]
+  },
+  {
+    cat: "Financial control — profit & loss",
+    text: "Are you personally exposed to financial risk if a project goes over budget or results in a loss?",
+    opts: [
+      { label: "Yes — I can profit or incur a loss depending on how I manage costs and delivery", score: "1099" },
+      { label: "No — I receive pay regardless of project outcome or business losses", score: "w2" }
+    ]
+  },
+  {
+    cat: "Financial control — payment method",
+    text: "How are you paid for your work?",
+    opts: [
+      { label: "By the project, milestone, or via invoice I submit", score: "1099" },
+      { label: "A set hourly rate or regular salary on a payroll schedule", score: "w2" }
+    ]
+  },
+  {
+    cat: "Financial control — availability",
+    text: "Do you make your services available to other businesses or the general market?",
+    opts: [
+      { label: "Yes — I work with or market myself to multiple clients simultaneously", score: "1099" },
+      { label: "No — I work exclusively for one company", score: "w2" }
+    ]
+  },
+  {
+    cat: "Type of relationship — written contract",
+    text: "How is your working arrangement documented?",
+    opts: [
+      { label: "An independent contractor agreement defining a specific scope and end date", score: "1099" },
+      { label: "An employment offer letter or ongoing employment agreement", score: "w2" }
+    ]
+  },
+  {
+    cat: "Type of relationship — employee benefits",
+    text: "Do you receive employee-type benefits from this company?",
+    opts: [
+      { label: "No — I do not receive health insurance, retirement plans, paid leave, or similar benefits", score: "1099" },
+      { label: "Yes — the company provides health insurance, a retirement plan, paid vacation, or similar benefits", score: "w2" }
+    ]
+  },
+  {
+    cat: "Type of relationship — permanency",
+    text: "How do you view the duration of your working relationship with this company?",
+    opts: [
+      { label: "Project-based or with no expectation of ongoing employment", score: "1099" },
+      { label: "I expect this to be an ongoing, long-term employment relationship", score: "w2" }
+    ]
+  },
+  {
+    cat: "Type of relationship — integral services",
+    text: "Are the services you provide a core, integral part of the company's regular business operations?",
+    opts: [
+      { label: "No — my work is outside their normal line of business or supplemental to it", score: "1099" },
+      { label: "Yes — the work I do is central to what the company does on a regular basis", score: "w2" }
+    ]
+  }
+];
+
+const traitLabels = {
+  "1099": [
+    "Controls how and when work is performed (behavioral)",
+    "Uses own methods; no company-directed training (behavioral)",
+    "Provides own tools and workspace (financial)",
+    "Bears financial risk for profit or loss (financial)",
+    "Invoices per project or milestone (financial)",
+    "Markets services to multiple clients (financial)",
+    "Operates under an independent contractor agreement (relationship)",
+    "Receives no employer-sponsored benefits (relationship)",
+    "Engaged on a project or non-permanent basis (relationship)",
+    "Services are outside the company's core business (relationship)"
+  ],
+  "w2": [
+    "Company controls methods, hours, and procedures (behavioral)",
+    "Receives company-directed training and instructions (behavioral)",
+    "Relies on company-provided tools and facilities (financial)",
+    "Receives consistent pay regardless of outcomes (financial)",
+    "Paid via regular payroll — hourly or salary (financial)",
+    "Works exclusively for one employer (financial)",
+    "Engaged under an ongoing employment agreement (relationship)",
+    "Receives employer-sponsored benefits (relationship)",
+    "Expects a permanent, long-term employment relationship (relationship)",
+    "Performs work central to the company's core operations (relationship)"
+  ]
+};
+
+let cur = 0;
+let answers = new Array(Qs.length).fill(null);
+
+function render() {
+  const q = Qs[cur];
+  const pct = Math.round(((cur + 1) / Qs.length) * 100);
+  document.getElementById("prog").style.width = pct + "%";
+  document.getElementById("prog-label").textContent = "Question " + (cur + 1) + " of " + Qs.length;
+  document.getElementById("prog-pct").textContent = pct + "%";
+  document.getElementById("q-cat").textContent = q.cat;
+  document.getElementById("q-text").textContent = q.text;
+
+  const opts = document.getElementById("options");
+  opts.innerHTML = "";
+  q.opts.forEach(function(o, i) {
+    const lbl = document.createElement("label");
+    lbl.className = "radio-label" + (answers[cur] === i ? " selected" : "");
+    lbl.innerHTML =
+      '<div class="radio-outer"><div class="radio-dot"></div></div>' +
+      '<span class="radio-text">' + o.label + '</span>';
+    lbl.addEventListener("click", function() { select(i); });
+    opts.appendChild(lbl);
+  });
+
+  document.getElementById("back-btn").disabled = cur === 0;
+  const nb = document.getElementById("next-btn");
+  nb.textContent = cur === Qs.length - 1 ? "See results" : "Next";
+  nb.disabled = answers[cur] === null;
+
+  document.getElementById("quiz-view").scrollTop = 0;
+}
+
+function select(i) {
+  answers[cur] = i;
+  document.querySelectorAll(".radio-label").forEach(function(l, idx) {
+    l.classList.toggle("selected", idx === i);
+  });
+  document.getElementById("next-btn").disabled = false;
+}
+
+function goNext() {
+  if (answers[cur] === null) return;
+  if (cur < Qs.length - 1) { cur++; render(); }
+  else showResult();
+}
+
+function goBack() {
+  if (cur > 0) { cur--; render(); }
+}
+
+function showResult() {
+  var c1 = 0, c2 = 0, t1 = [], t2 = [];
+  answers.forEach(function(a, i) {
+    if (a === null) return;
+    if (Qs[i].opts[a].score === "1099") { c1++; t1.push(traitLabels["1099"][i]); }
+    else { c2++; t2.push(traitLabels["w2"][i]); }
+  });
+
+  document.getElementById("quiz-view").style.display = "none";
+  document.getElementById("nav-bar").style.display = "none";
+  document.getElementById("result-view").style.display = "block";
+  document.getElementById("result-view").scrollTop = 0;
+
+  const badge = document.getElementById("r-badge");
+  const title = document.getElementById("r-title");
+  const desc  = document.getElementById("r-desc");
+
+  if (c1 >= 7) {
+    badge.className = "result-badge badge-1099";
+    badge.textContent = "Independent contractor indicators";
+    title.textContent = "Likely 1099 independent contractor";
+    desc.textContent = "Responses indicate characteristics consistent with independent contractor status under IRS behavioral control, financial control, and relationship-type criteria. A formal review is still recommended before finalizing classification.";
+  } else if (c2 >= 7) {
+    badge.className = "result-badge badge-w2";
+    badge.textContent = "Employee indicators";
+    title.textContent = "Likely W-2 employee";
+    desc.textContent = "Responses indicate characteristics consistent with employee status under IRS criteria. The company appears to have sufficient control and the relationship has sufficient permanency to support W-2 classification.";
+  } else {
+    badge.className = "result-badge badge-mix";
+    badge.textContent = "Mixed — further review needed";
+    title.textContent = "Classification is not clear-cut";
+    desc.textContent = "This profile contains a mix of contractor and employee indicators. The IRS evaluates all facts together — no single factor is decisive. Filing IRS Form SS-8 may be appropriate to request an official determination.";
+  }
+
+  document.getElementById("r-1099").textContent = c1;
+  document.getElementById("r-w2").textContent = c2;
+
+  var tr = document.getElementById("r-traits");
+  tr.innerHTML = "";
+  if (t1.length) {
+    tr.innerHTML += '<div class="traits-section-label">1099 indicators identified</div>';
+    t1.forEach(function(t) {
+      tr.innerHTML += '<div class="trait-item"><div class="dot d1099"></div><span>' + t + '</span></div>';
+    });
+  }
+  if (t2.length) {
+    tr.innerHTML += '<div class="traits-section-label" style="margin-top:' + (t1.length ? '14px' : '0') + '">W-2 indicators identified</div>';
+    t2.forEach(function(t) {
+      tr.innerHTML += '<div class="trait-item"><div class="dot dw2"></div><span>' + t + '</span></div>';
+    });
+  }
+}
+
+function restart() {
+  cur = 0;
+  answers = new Array(Qs.length).fill(null);
+  document.getElementById("result-view").style.display = "none";
+  document.getElementById("nav-bar").style.display = "flex";
+  document.getElementById("quiz-view").style.display = "block";
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
